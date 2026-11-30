@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>仿真手机 Agent</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1d2129; --muted:#6b7280; --line:#e5e7eb; --accent:#2563eb; --ok:#15803d; --bad:#b91c1c; --warn:#b45309; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:12px; padding:10px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; flex:1; }
+  header select, header button { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  main { display:grid; grid-template-columns: 340px 1fr 360px; gap:16px; padding:16px; height:calc(100vh - 53px); }
+  @media (max-width: 1100px) { main { grid-template-columns: 340px 1fr; height:auto; } #side { grid-column: 1 / -1; } }
+  /* —— 手机 —— */
+  .phone { width:320px; height:640px; border-radius:36px; background:#111; padding:14px; box-shadow:0 10px 30px rgba(0,0,0,.18); align-self:start; }
+  .scr { height:100%; border-radius:24px; overflow:hidden; display:flex; flex-direction:column; background:#fafafa; color:#111; position:relative; }
+  .scr.dark { background:#17181c; color:#eee; }
+  .sbar { display:flex; justify-content:space-between; padding:6px 16px; font-size:12px; opacity:.8; }
+  .ttl { padding:8px 16px 10px; font-size:18px; font-weight:600; border-bottom:1px solid rgba(127,127,127,.2); }
+  .ttl small { display:block; font-size:11px; font-weight:400; opacity:.6; }
+  .els { flex:1; overflow:hidden; padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
+  .home-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:20px 10px; }
+  .icon { aspect-ratio:1; border-radius:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; cursor:pointer; color:#fff; font-size:13px; border:0; }
+  .icon b { font-size:28px; }
+  .e { border:1px solid rgba(127,127,127,.25); border-radius:10px; padding:8px 10px; background:rgba(255,255,255,.7); text-align:left; font:inherit; color:inherit; cursor:pointer; }
+  .scr.dark .e { background:rgba(255,255,255,.06); }
+  .e.text { cursor:default; border-style:dashed; }
+  .e.sel { border-color:var(--accent); box-shadow:0 0 0 2px rgba(37,99,235,.25); }
+  .e.dis { opacity:.45; cursor:not-allowed; }
+  .e.input span { opacity:.6; font-size:12px; display:block; }
+  .e.sensitive { border-color:#f59e0b; }
+  .e.confirm { background:#16a34a; color:#fff; border:0; font-weight:600; }
+  .e.toggle { display:flex; justify-content:space-between; }
+  .sw { width:36px; height:20px; border-radius:10px; background:#bbb; position:relative; }
+  .sw.on { background:#22c55e; } .sw::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; transition:.2s; } .sw.on::after { left:18px; }
+  .more { text-align:center; font-size:11px; opacity:.6; cursor:pointer; user-select:none; }
+  .toast { position:absolute; left:12px; right:12px; bottom:58px; background:rgba(0,0,0,.78); color:#fff; padding:6px 10px; border-radius:8px; font-size:12px; }
+  .nav { display:flex; justify-content:space-around; padding:8px 0 10px; border-top:1px solid rgba(127,127,127,.2); }
+  .nav button { background:none; border:0; color:inherit; font-size:18px; cursor:pointer; padding:2px 18px; }
+  .hint { font-size:12px; color:var(--muted); margin-top:8px; width:320px; }
+  /* —— 聊天 —— */
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; display:flex; flex-direction:column; min-height:0; }
+  .card h2 { font-size:13px; margin:0; padding:10px 14px; border-bottom:1px solid var(--line); color:var(--muted); font-weight:600; }
+  #chat { flex:1; overflow:auto; padding:14px; display:flex; flex-direction:column; gap:8px; }
+  .msg { max-width:80%; padding:8px 12px; border-radius:14px; white-space:pre-wrap; word-break:break-word; }
+  .msg.user { align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:4px; }
+  .msg.agent { align-self:flex-start; background:#eef0f3; border-bottom-left-radius:4px; }
+  .confirm-box { align-self:flex-start; background:#fff7ed; border:1px solid #fed7aa; padding:10px 12px; border-radius:12px; }
+  .confirm-box button { margin-right:8px; margin-top:6px; }
+  .btn { font:inherit; padding:5px 12px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  .btn.pri { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .btn.ok { background:var(--ok); color:#fff; border-color:var(--ok); }
+  .btn.bad { background:#fff; color:var(--bad); border-color:#fecaca; }
+  form { display:flex; gap:8px; padding:10px; border-top:1px solid var(--line); }
+  form input { flex:1; font:inherit; padding:8px 12px; border:1px solid var(--line); border-radius:10px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; padding:8px 10px 0; }
+  .chip { font-size:12px; padding:3px 10px; border-radius:20px; background:#eef2ff; color:#3730a3; cursor:pointer; border:0; }
+  /* —— 侧栏 —— */
+  #side { display:flex; flex-direction:column; gap:16px; min-height:0; }
+  #tasks, #routines { overflow:auto; padding:8px 12px; }
+  #tasks { flex:1; }
+  .task { border-bottom:1px solid var(--line); padding:8px 0; }
+  .task summary { cursor:pointer; }
+  .badge { font-size:11px; padding:1px 7px; border-radius:10px; margin-right:6px; color:#fff; }
+  .b-done{background:var(--ok)} .b-failed{background:var(--bad)} .b-running,.b-queued{background:var(--accent)} .b-waiting_confirm{background:var(--warn)}
+  ol.steps { margin:6px 0; padding-left:20px; font-size:12px; color:#374151; }
+  ol.steps li { margin-bottom:3px; }
+  .st-blocked,.st-denied { color:var(--warn); } .st-error { color:var(--bad); }
+  .muted { color:var(--muted); font-size:12px; }
+  .row { display:flex; gap:6px; align-items:center; margin-top:4px; }
+  .row input { width:60px; font:inherit; padding:2px 6px; border:1px solid var(--line); border-radius:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📱 仿真手机 Agent <span class="muted">— 用聊天让 Agent 替你操作手机</span></h1>
+  <label class="muted">大脑
+    <select id="planner">
+      <option value="auto">自动</option>
+      <option value="rule">规则（免 Key）</option>
+      <option value="claude">Claude</option>
+    </select>
+  </label>
+  <button id="reset" title="清空手机上所有数据">重置手机</button>
+</header>
+<main>
+  <section>
+    <div class="phone"><div class="scr" id="scr"></div></div>
+    <div class="hint">这是你的手机画面，也可以亲手点。橙框是敏感字段：Agent 不能输入，你可以。</div>
+  </section>
+
+  <section class="card">
+    <h2>聊天（相当于给 Agent 发短信 / iMessage）</h2>
+    <div id="chat"></div>
+    <div class="chips" id="chips"></div>
+    <form id="f"><input id="in" placeholder="比如：领取所有优惠券，然后点一杯大杯冰燕麦拿铁" autocomplete="off"><button class="btn pri">发送</button></form>
+  </section>
+
+  <section id="side">
+    <div class="card" style="flex:1;min-height:0"><h2>任务与步骤</h2><div id="tasks"></div></div>
+    <div class="card" style="max-height:35%"><h2>例程（定时自动执行）</h2><div id="routines"></div></div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const post = (url, body={}) => fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)})
+  .then(async r => { const j = await r.json(); if (!r.ok && j.error) alert(j.error); return j; });
+
+const EXAMPLES = ["领取所有优惠券，然后点一杯大杯冰燕麦拿铁，备注少冰", "记一条便签：周五交周报", "打开深色模式", "用账号 alice 登录，密码 123456", "查一下我的订单"];
+$("#chips").innerHTML = EXAMPLES.map(e => `<button class="chip">${esc(e)}</button>`).join("");
+$("#chips").onclick = ev => { if (ev.target.classList.contains("chip")) { $("#in").value = ev.target.textContent; $("#in").focus(); } };
+
+$("#f").onsubmit = ev => { ev.preventDefault(); const t = $("#in").value.trim(); if (t) { post("/api/message", {text:t}); $("#in").value = ""; } };
+$("#reset").onclick = () => confirm("清空手机上所有数据？") && post("/api/reset");
+$("#planner").onchange = ev => post("/api/planner", {mode: ev.target.value});
+
+const ICON = {coffee:["☕","#92400e"], coupons:["🎟","#db2777"], notes:["📝","#ca8a04"], settings:["⚙️","#475569"]};
+
+function renderPhone(sc) {
+  const s = sc.status;
+  let h = `<div class="sbar"><span>${new Date().toTimeString().slice(0,5)}</span><span>${s.account ? "👤"+esc(s.account)+" " : ""}${s.bluetooth?"ᛒ ":""}${s.wifi?"📶":"✈︎"}</span></div>`;
+  if (!sc.app) {
+    h += `<div class="home-grid">` + sc.elements.map(e => { const k = e.id.slice(4), [ic, col] = ICON[k];
+      return `<button class="icon" style="background:${col}" data-tap="${esc(e.id)}"><b>${ic}</b>${esc(e.text)}</button>`; }).join("") + `</div><div class="els"></div>`;
+  } else {
+    h += `<div class="ttl"><small>${esc(sc.app_name)}</small>${esc(sc.title)}</div><div class="els">`;
+    if (sc.hidden_above) h += `<div class="more" data-scroll="up">▲ 上方还有 ${sc.hidden_above} 行</div>`;
+    for (const e of sc.elements) {
+      const cls = ["e", e.role, e.selected?"sel":"", e.disabled?"dis":"", e.sensitive?"sensitive":"", e.confirm?"confirm":""].join(" ");
+      if (e.role === "text") h += `<div class="${cls}">${esc(e.text)}</div>`;
+      else if (e.role === "toggle") h += `<button class="${cls}" data-tap="${esc(e.id)}"><span>${esc(e.text)}</span><span class="sw ${e.on?"on":""}"></span></button>`;
+      else if (e.role === "input") { const v = e.sensitive ? "•".repeat((e.value||"").length) : e.value;
+        h += `<button class="${cls}" data-type="${esc(e.id)}" data-label="${esc(e.text)}"><span>${esc(e.text)}${e.sensitive?" 🔒":""}</span>${esc(v) || "<i style='opacity:.4'>点击输入</i>"}</button>`; }
+      else h += `<button class="${cls}" data-tap="${esc(e.id)}">${esc(e.text)}</button>`;
+    }
+    if (sc.hidden_below) h += `<div class="more" data-scroll="down">▼ 下方还有 ${sc.hidden_below} 行</div>`;
+    h += `</div>`;
+  }
+  if (sc.toast) h += `<div class="toast">${esc(sc.toast)}</div>`;
+  h += `<div class="nav"><button data-nav="back" title="返回">◀</button><button data-nav="home" title="桌面">●</button></div>`;
+  const el = $("#scr"); el.className = "scr" + (s.dark_mode ? " dark" : ""); el.innerHTML = h;
+}
+
+$("#scr").onclick = ev => {
+  const t = ev.target.closest("[data-tap],[data-type],[data-scroll],[data-nav]"); if (!t) return;
+  if (t.dataset.tap) post("/api/human/tap", {id:t.dataset.tap});
+  else if (t.dataset.type) { const v = prompt(t.dataset.label); if (v !== null) post("/api/human/type", {id:t.dataset.type, text:v}); }
+  else if (t.dataset.scroll) post("/api/human/scroll", {direction:t.dataset.scroll});
+  else post("/api/human/" + t.dataset.nav);
+};
+
+function renderChat(chat, tasks) {
+  const box = $("#chat"), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  let h = chat.map(m => `<div class="msg ${m.who}">${esc(m.text)}</div>`).join("");
+  for (const t of tasks) if (t.status === "waiting_confirm" && t.pending)
+    h += `<div class="confirm-box">🔐 ${esc(t.pending.message)}<br><button class="btn ok" data-c="${t.id}" data-a="1">批准</button><button class="btn bad" data-c="${t.id}" data-a="0">拒绝</button></div>`;
+  if (!chat.length) h = `<div class="muted">发一条消息试试。左边手机会实时显示 Agent 的每一步操作。</div>`;
+  box.innerHTML = h; if (atBottom) box.scrollTop = box.scrollHeight;
+}
+$("#chat").onclick = ev => { const b = ev.target.closest("[data-c]"); if (b) post("/api/confirm", {task:b.dataset.c, approve: b.dataset.a === "1"}); };
+
+const openTasks = new Set();
+function renderTasks(tasks) {
+  const ST = {queued:"排队", running:"执行中", waiting_confirm:"待确认", done:"完成", failed:"失败"};
+  $("#tasks").innerHTML = tasks.map(t => `<details class="task" data-id="${t.id}" ${openTasks.has(t.id)?"open":""}>
+    <summary><span class="badge b-${t.status}">${ST[t.status]}</span>${t.source==="routine"?"⏰ ":""}${esc(t.instruction)} <span class="muted">· ${t.steps.length} 步 · ${t.planner==="claude"?"Claude":"规则"}</span></summary>
+    <ol class="steps">${t.steps.map(s => `<li class="st-${s.status}">${s.thought?`<span class="muted">${esc(s.thought)} → </span>`:""}<b>${esc(s.action)}</b> ${esc(Object.values(s.args).join(", "))}<br>${esc(s.result)}</li>`).join("")}</ol>
+    ${t.summary?`<div class="muted">${esc(t.summary)}</div>`:""}
+    ${t.status==="done" && t.source==="chat" ? `<div class="row">存为例程：每 <input type="number" min="1" value="60" id="m-${t.id}"> 分钟 <button class="btn" data-save="${t.id}">保存</button></div>` : ""}
+  </details>`).join("") || `<div class="muted">还没有任务</div>`;
+}
+$("#tasks").addEventListener("toggle", ev => { const id = ev.target.dataset.id; ev.target.open ? openTasks.add(id) : openTasks.delete(id); }, true);
+$("#tasks").onclick = ev => { const b = ev.target.closest("[data-save]"); if (b) post("/api/routine", {task:b.dataset.save, every_minutes: +$("#m-"+b.dataset.save).value || 60}); };
+
+function renderRoutines(rs) {
+  $("#routines").innerHTML = rs.map(r => `<div class="task">⏰ ${esc(r.instruction)}<div class="muted">每 ${r.every_minutes} 分钟 · ${r.actions.length} 个录制动作 · 已执行 ${r.runs} 次${r.last_status?" · 上次 "+esc(r.last_status):""} · 下次 ${new Date(r.next_run*1000).toTimeString().slice(0,8)}</div>
+    <div class="row"><button class="btn" data-run="${r.id}">立即执行</button><button class="btn bad" data-del="${r.id}">删除</button></div></div>`).join("")
+    || `<div class="muted">任务成功后，在“任务与步骤”里可以存为例程。付款步骤在例程里依然要你批准。</div>`;
+}
+$("#routines").onclick = ev => { const r = ev.target.closest("[data-run]"), d = ev.target.closest("[data-del]");
+  if (r) post("/api/routine/run", {id:r.dataset.run}); if (d) post("/api/routine/delete", {id:d.dataset.del}); };
+
+let lastVersion = -1, lastMinute = "";
+async function tick() {
+  try {
+    const st = await (await fetch("/api/state")).json();
+    const minute = new Date().toTimeString().slice(0,5);
+    if (st.version !== lastVersion || minute !== lastMinute) {
+      lastVersion = st.version; lastMinute = minute;
+      renderPhone(st.screen); renderChat(st.chat, st.tasks); renderTasks(st.tasks); renderRoutines(st.routines);
+      if (document.activeElement !== $("#planner")) $("#planner").value = st.planner_override || "auto";
+      $("#planner").title = "当前：" + st.planner;
+    }
+  } catch (e) {}
+  setTimeout(tick, 600);
+}
+tick();
+</script>
+</body>
+</html>
